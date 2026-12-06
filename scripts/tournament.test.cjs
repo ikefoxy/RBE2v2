@@ -43,7 +43,7 @@ for(const [a,b,bo] of [[1,1,5],[2,1,5],[-1,3,5],[3,null,5],[3,4,5],[2.5,3,5]])as
 // Apply this rank correction once without changing scores, IDs, names, or later admin edits.
 const v3=fresh();v3.contentVersion=3;v3.players.filter(p=>p.teamId==='mp').forEach(p=>p.rank='Grand Plat');
 const before=JSON.stringify({matches:v3.matches,teams:v3.teams,playoffs:v3.playoffs,videos:v3.videos});normalize(v3);
-assert.equal(v3.contentVersion,12);assert.deepEqual(v3.players.filter(p=>p.teamId==='mp').map(p=>p.rank),['Plat 2','Plat 3']);
+assert.equal(v3.contentVersion,13);assert.deepEqual(v3.players.filter(p=>p.teamId==='mp').map(p=>p.rank),['Plat 2','Plat 3']);
 assert.equal(JSON.stringify({matches:v3.matches,teams:v3.teams,playoffs:v3.playoffs,videos:v3.videos}),before);
 v3.players.find(p=>p.id==='mp-0').rank='GC1';normalize(v3);assert.equal(v3.players.find(p=>p.id==='mp-0').rank,'GC1');
 const {rankOptions,rankConfig,isRank}=require(path.join(tmp,'lib/ranks.js'));
@@ -109,13 +109,13 @@ console.log('PASS: MM/SSL live-record math, two-decimal complementary estimates,
 
 // Upgrade saved team identity without changing any owner-managed tournament data.
 const redHex=fresh();redHex.contentVersion=6;redHex.teams.find(t=>t.id==='hg').color='#b875fa';
-const beforeColor=structuredClone(redHex);normalize(redHex);beforeColor.teams.find(t=>t.id==='hg').color='#ff5b5b';beforeColor.contentVersion=12;beforeColor.lanMatches=structuredClone(bracketDefs);
+const beforeColor=structuredClone(redHex);normalize(redHex);beforeColor.teams.find(t=>t.id==='hg').color='#ff5b5b';beforeColor.contentVersion=13;beforeColor.lanMatches=structuredClone(bracketDefs);
 assert.deepEqual(redHex,beforeColor);assert.equal(seed.teams.find(t=>t.id==='hg').color,'#ff5b5b');
 normalize(redHex);assert.deepEqual(redHex,beforeColor);
 console.log('PASS: Hex Girls red identity upgrades saved data without altering results, ranks or recordings.');
 
 const blueCliip=fresh();blueCliip.contentVersion=7;blueCliip.teams.find(t=>t.id==='ct').color='#35beff';
-const beforeBlue=structuredClone(blueCliip);normalize(blueCliip);beforeBlue.teams.find(t=>t.id==='ct').color='#3f79e8';beforeBlue.contentVersion=12;beforeBlue.lanMatches=structuredClone(bracketDefs);
+const beforeBlue=structuredClone(blueCliip);normalize(blueCliip);beforeBlue.teams.find(t=>t.id==='ct').color='#3f79e8';beforeBlue.contentVersion=13;beforeBlue.lanMatches=structuredClone(bracketDefs);
 assert.deepEqual(blueCliip,beforeBlue);assert.equal(seed.teams.find(t=>t.id==='ct').color,'#3f79e8');
 normalize(blueCliip);assert.deepEqual(blueCliip,beforeBlue);
 console.log('PASS: Cliip That deeper blue identity updates saved data and preserves other teams and results.');
@@ -149,7 +149,7 @@ console.log('PASS: all 72 team/week entries, seven active opponents plus one def
 const six=fresh(),seeds=lanSeeds(six);assert.equal(lanTeams(six).length,6);assert.ok(!seeds.includes('hg')&&!seeds.includes('lw'));
 assert.deepEqual(bracket(six).filter(m=>m.group==='Quarterfinals').map(m=>[m.a,m.b]),[[seeds[3],seeds[4]],[seeds[2],seeds[5]]]);
 assert.equal(bracket(six).find(m=>m.id==='w3').a,seeds[0]);assert.equal(bracket(six).find(m=>m.id==='w4').a,seeds[1]);
-assert.deepEqual(bracket(six).filter(m=>m.division==='winners').map(m=>m.bestOf),[3,3,5,5,5]);assert.ok(bracket(six).filter(m=>m.division==='losers').every(m=>m.bestOf===3));assert.ok(bracket(six).filter(m=>m.division==='championship').every(m=>m.bestOf===7));validateLanDefinitions(six,lanDefinitions(six));
+assert.deepEqual(bracket(six).filter(m=>m.division==='winners').map(m=>m.bestOf),[3,3,5,5,5]);assert.ok(bracket(six).filter(m=>m.division==='losers').every(m=>m.bestOf===3));assert.ok(bracket(six).filter(m=>m.division==='championship').every(m=>m.bestOf===5));validateLanDefinitions(six,lanDefinitions(six));
 function report(d,id,side){const m=bracket(d).find(m=>m.id===id);assert.ok(m.enabled&&m.a&&m.b,id);const target=(m.bestOf+1)/2;d.playoffs[id]={scoreA:side?0:target,scoreB:side?target:0,bestOf:m.bestOf,participants:[m.a,m.b]};reconcile(d)}
 // Enumerate every outcome of all ten guaranteed series, then both reset outcomes.
 for(let mask=0;mask<1024;mask++){
@@ -167,9 +167,12 @@ for(let mask=0;mask<1024;mask++){
 }
 const changing=fresh();for(const id of ['w1','w2','w3','w4','l1','l2','w5','l3','l4'])report(changing,id,0);report(changing,'g1',1);report(changing,'g2',1);assert.ok(lanChampion(changing));report(changing,'g1',0);assert.equal(bracket(changing).find(m=>m.id==='g2').enabled,false);assert.equal(changing.playoffs.g2.scoreA,null);assert.equal(lanChampion(changing),bracket(changing).find(m=>m.id==='g1').a);
 report(changing,'w1',1);assert.equal(lanChampion(changing),null);assert.equal(bracket(changing).find(m=>m.id==='w3').scoreA,null);
-for(const mutation of [defs=>defs[0].a={seed:7},defs=>defs[0].a={team:'hg'},defs=>defs[0].a={win:'g1'},defs=>defs.find(m=>m.id==='w5').bestOf=7,defs=>defs.find(m=>m.id==='g1').bestOf=5,defs=>defs.find(m=>m.id==='g2').resetOf='w1']){const defs=structuredClone(bracketDefs);mutation(defs);assert.throws(()=>validateLanDefinitions(six,defs))}
-const upgraded=fresh();upgraded.contentVersion=11;delete upgraded.lanFormat;upgraded.lanMatches=[{id:'old-final',label:'Old final',group:'Final',division:'winners',round:3,a:{team:'hg'},b:{team:'lw'},bestOf:7}];upgraded.playoffs={'old-final':{scoreA:4,scoreB:0,bestOf:7,participants:['hg','lw']}};upgraded.lockedSeeds=upgraded.teams.map(t=>t.id);const history=JSON.stringify({matches:upgraded.matches,videos:upgraded.videos,players:upgraded.players});normalize(upgraded);assert.equal(upgraded.contentVersion,12);assert.ok(upgraded.previousLan.results['old-final']);assert.equal(JSON.stringify({matches:upgraded.matches,videos:upgraded.videos,players:upgraded.players}),history);assert.equal(bracket(upgraded).length,11);report(upgraded,'w1',0);normalize(upgraded);assert.equal(upgraded.playoffs.w1.scoreA,2);
+for(const mutation of [defs=>defs[0].a={seed:7},defs=>defs[0].a={team:'hg'},defs=>defs[0].a={win:'g1'},defs=>defs.find(m=>m.id==='w5').bestOf=7,defs=>defs.find(m=>m.id==='g1').bestOf=7,defs=>defs.find(m=>m.id==='g2').resetOf='w1']){const defs=structuredClone(bracketDefs);mutation(defs);assert.throws(()=>validateLanDefinitions(six,defs))}
+const upgraded=fresh();upgraded.contentVersion=11;delete upgraded.lanFormat;upgraded.lanMatches=[{id:'old-final',label:'Old final',group:'Final',division:'winners',round:3,a:{team:'hg'},b:{team:'lw'},bestOf:7}];upgraded.playoffs={'old-final':{scoreA:4,scoreB:0,bestOf:7,participants:['hg','lw']}};upgraded.lockedSeeds=upgraded.teams.map(t=>t.id);const history=JSON.stringify({matches:upgraded.matches,videos:upgraded.videos,players:upgraded.players});normalize(upgraded);assert.equal(upgraded.contentVersion,13);assert.ok(upgraded.previousLan.results['old-final']);assert.equal(JSON.stringify({matches:upgraded.matches,videos:upgraded.videos,players:upgraded.players}),history);assert.equal(bracket(upgraded).length,11);report(upgraded,'w1',0);normalize(upgraded);assert.equal(upgraded.playoffs.w1.scoreA,2);
 resetLan(upgraded);assert.deepEqual(upgraded.playoffs,{});assert.deepEqual(upgraded.lockedSeeds,[]);assert.equal(lanSeeds(upgraded).length,6);assert.equal(bracket(upgraded).length,11);
-for(const bo of [3,5,7]){const target=(bo+1)/2;for(let loser=0;loser<target;loser++){validateScore(target,loser,bo);validateScore(loser,target,bo)}for(const [a,b] of [[target-1,0],[target,target],[target+1,0],[target,.5],[target,-1],[target,null],[target,'0'],[undefined,0],[NaN,0]])assert.throws(()=>validateScore(a,b,bo))}
+for(const bo of [3,5]){const target=(bo+1)/2;for(let loser=0;loser<target;loser++){validateScore(target,loser,bo);validateScore(loser,target,bo)}for(const [a,b] of [[target-1,0],[target,target],[target+1,0],[target,.5],[target,-1],[target,null],[target,'0'],[undefined,0],[NaN,0]])assert.throws(()=>validateScore(a,b,bo))}
 const allResults=fresh();allResults.matches.forEach(m=>{m.scoreA=3;m.scoreB=0});assert.ok(standings(allResults).every(t=>t.form.length===7));
-console.log('PASS: all 1,536 complete six-team tournament paths, seed 1/2 byes, two-loss elimination, BO3/5/7 enforcement, conditional reset, invalidation, withdrawn-team rejection and lossless saved-data migration.');
+console.log('PASS: all 1,536 complete six-team tournament paths, seed 1/2 byes, two-loss elimination, BO3/5 enforcement, conditional reset, invalidation, withdrawn-team rejection and lossless saved-data migration.');
+
+const shorter=fresh();shorter.contentVersion=12;shorter.lanMatches=structuredClone(bracketDefs);shorter.lanMatches.filter(m=>m.division==='championship').forEach(m=>m.bestOf=7);shorter.lockedSeeds=lanSeeds(shorter);report(shorter,'w1',0);const firstRound=structuredClone(shorter.playoffs.w1),oldSeeds=[...shorter.lockedSeeds],oldLeague=JSON.stringify(shorter.matches);shorter.playoffs.g1={scoreA:4,scoreB:2,bestOf:7,participants:['ct','mm']};normalize(shorter);assert.ok(shorter.legacyPlayoffs['bo7:g1']);assert.ok(!shorter.playoffs.g1);assert.deepEqual(shorter.playoffs.w1,firstRound);assert.deepEqual(shorter.lockedSeeds,oldSeeds);assert.equal(JSON.stringify(shorter.matches),oldLeague);assert.ok(bracket(shorter).filter(m=>m.division==='championship').every(m=>m.bestOf===5));assert.throws(()=>validateScore(4,0,5));assert.throws(()=>validateScore(4,0,7));report(shorter,'w1',1);normalize(shorter);assert.equal(shorter.playoffs.w1.scoreB,2);
+console.log('PASS: BO5 championship/reset migration preserves earlier rounds, seeds and league history, archives incompatible old scores, rejects four wins and preserves later edits.');

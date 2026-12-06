@@ -66,6 +66,13 @@ export function normalize(d:Tournament):Tournament{
   if(d.lanMatches||Object.keys(d.playoffs).length)d.previousLan={matches:structuredClone(d.lanMatches??[]),results:structuredClone(d.playoffs),seeds:[...d.lockedSeeds]};
   resetLan(d);d.contentVersion=12;
  }
+ if(d.contentVersion<13){
+  for(const m of d.lanMatches??[]){if(m.division==='championship')m.bestOf=5}
+  for(const m of lanDefinitions(d).filter(m=>m.division==='championship')){
+   const result=d.playoffs[m.id];if(result&&result.bestOf!==5){(d.legacyPlayoffs??={})['bo7:'+m.id]=structuredClone(result);delete d.playoffs[m.id]}
+  }
+  reconcile(d);d.contentVersion=13;
+ }
  return d;
 }
 export function youtubeId(value:string){const u=new URL(value);if(u.protocol!=='https:'||!['youtube.com','www.youtube.com','youtu.be'].includes(u.hostname))throw Error('Use a YouTube HTTPS link.');const id=u.hostname==='youtu.be'?u.pathname.slice(1).split('/')[0]:u.searchParams.get('v')||u.pathname.split('/')[2];if(!id||!/^[\w-]{11}$/.test(id))throw Error('Enter a valid YouTube video URL.');return id}
@@ -141,7 +148,7 @@ const S=(seed:number):Slot=>({seed}),W=(win:string):Slot=>({win}),L=(lose:string
 export const lanWithdrawnIds=['hg','lw'];
 export function lanTeams(d:Tournament){return d.teams.filter(t=>!lanWithdrawnIds.includes(t.id))}
 export function lanSeeds(d:Tournament){const active=new Set(lanTeams(d).map(t=>t.id));const locked=d.lockedSeeds.filter(id=>active.has(id));return locked.length===active.size&&new Set(locked).size===active.size?locked:standings(d).filter(t=>active.has(t.id)).map(t=>t.id)}
-export function lanBestOf(division:LanDivision,group:string){return division==='championship'?7:division==='losers'||group==='Quarterfinals'?3:5}
+export function lanBestOf(division:LanDivision,group:string){return division==='championship'?5:division==='losers'||group==='Quarterfinals'?3:5}
 export const bracketDefs:BracketDef[]=[
  {id:'w1',label:'Quarterfinal 1',group:'Quarterfinals',division:'winners',round:1,a:S(4),b:S(5),bestOf:3},
  {id:'w2',label:'Quarterfinal 2',group:'Quarterfinals',division:'winners',round:1,a:S(3),b:S(6),bestOf:3},
@@ -152,8 +159,8 @@ export const bracketDefs:BracketDef[]=[
  {id:'l2',label:'Consolation round 1B',group:'Round 1',division:'losers',round:3,a:L('w2'),b:L('w3'),bestOf:3},
  {id:'l3',label:'Consolation semifinal',group:'Semifinals',division:'losers',round:4,a:W('l1'),b:W('l2'),bestOf:3},
  {id:'l4',label:'Consolation final',group:'Final',division:'losers',round:5,a:W('l3'),b:L('w5'),bestOf:3},
- {id:'g1',label:'Grand championship',group:'Grand championship',division:'championship',round:6,a:W('w5'),b:W('l4'),bestOf:7},
- {id:'g2',label:'Bracket reset',group:'Bracket reset',division:'championship',round:7,a:W('w5'),b:W('l4'),bestOf:7,resetOf:'g1'}
+ {id:'g1',label:'Grand championship',group:'Grand championship',division:'championship',round:6,a:W('w5'),b:W('l4'),bestOf:5},
+ {id:'g2',label:'Bracket reset',group:'Bracket reset',division:'championship',round:7,a:W('w5'),b:W('l4'),bestOf:5,resetOf:'g1'}
 ];
 export function resetLan(d:Tournament){d.playoffs={};d.lockedSeeds=[];d.lanMatches=structuredClone(bracketDefs);d.lanFormat='six-team-double';return d}
 export function lanDefinitions(d:Tournament){return [...(d.lanMatches??bracketDefs)].sort((a,b)=>a.round-b.round||a.id.localeCompare(b.id))}
@@ -165,7 +172,7 @@ export function validateLanDefinitions(d:Tournament,defs:BracketDef[]){
   if(!['winners','losers','championship'].includes(m.division)||!Number.isInteger(m.round)||m.round<1||m.round>12)throw Error('Choose a bracket and round order from 1 to 12.');
   const groups=m.division==='winners'?['Quarterfinals','Semifinals','Final']:m.division==='losers'?['Round 1','Semifinals','Final']:['Grand championship','Bracket reset'];
   if(typeof m.label!=='string'||!m.label.trim()||m.label.length>80||!groups.includes(m.group))throw Error('Choose a valid match and round name.');
-  if(m.bestOf!==lanBestOf(m.division,m.group))throw Error('Winners: quarterfinals BO3, semifinals/final BO5. Consolation BO3. Championship/reset BO7.');
+  if(m.bestOf!==lanBestOf(m.division,m.group))throw Error('Winners: quarterfinals BO3, semifinals/final BO5. Consolation BO3. Championship/reset BO5.');
   for(const slot of [m.a,m.b]){
    if(!slot||typeof slot!=='object'||Object.keys(slot).length!==1)throw Error('Choose a valid team source.');
    if('seed'in slot){if(!Number.isInteger(slot.seed)||slot.seed<1||slot.seed>active.size)throw Error('Choose a seed from 1 to '+active.size+'.');}
@@ -204,7 +211,7 @@ export function bracket(d:Tournament){
 }
 export function lanChampion(d:Tournament){const games=bracket(d),first=games.find(m=>m.group==='Grand championship'),reset=games.find(m=>m.resetOf===first?.id);if(!first?.winner)return null;return first.winner===first.a?first.winner:reset?.winner??null}
 export function reconcile(d:Tournament){for(const m of bracket(d)){const r=d.playoffs[m.id];if(r&&(!m.enabled||r.bestOf!==m.bestOf||r.participants?.[0]!==m.a||r.participants?.[1]!==m.b)){d.playoffs[m.id]={scoreA:null,scoreB:null,bestOf:m.bestOf}}}return d}
-export function validateScore(a:number|null,b:number|null,bestOf:number){if(![3,5,7].includes(bestOf))throw Error('Choose best of 3, 5, or 7.');if(a===null&&b===null)return;if(a===null||b===null)throw Error('Enter both scores, or clear both.');const target=(bestOf+1)/2;if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>target||b>target||a===b||Math.max(a,b)!==target)throw Error(`A completed best-of-${bestOf} series needs one winner at ${target} games.`)}
+export function validateScore(a:number|null,b:number|null,bestOf:number){if(![3,5].includes(bestOf))throw Error('Choose best of 3 or 5.');if(a===null&&b===null)return;if(a===null||b===null)throw Error('Enter both scores, or clear both.');const target=(bestOf+1)/2;if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>target||b>target||a===b||Math.max(a,b)!==target)throw Error(`A completed best-of-${bestOf} series needs one winner at ${target} games.`)}
 
 export function filterRecordings(d:Tournament,{query='',week='all',team='all'}:{query?:string;week?:string;team?:string}={}){
  const clean=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();

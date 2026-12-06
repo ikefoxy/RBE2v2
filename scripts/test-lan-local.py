@@ -22,9 +22,11 @@ try:
     for id,target in [('w1',2),('w2',2),('w3',3),('w4',3),('l1',2),('l2',2),('w5',3),('l3',2),('l4',2)]:
         for a,b in [(target-1,0),(target,target),(target+1,0),(target,.5)]:assert post({'type':'playoff','id':id,'scoreA':a,'scoreB':b})[0]==400
         save({'type':'playoff','id':id,'scoreA':target,'scoreB':0})
-    first=save({'type':'playoff','id':'g1','scoreA':0,'scoreB':4})['playoffs']['g1']
-    result=save({'type':'playoff','id':'g2','scoreA':4,'scoreB':3});assert result['playoffs']['g2']['participants']==first['participants']
-    result=save({'type':'playoff','id':'g1','scoreA':4,'scoreB':0});assert result['playoffs']['g2']['scoreA'] is None
+    assert post({'type':'playoff','id':'g1','scoreA':4,'scoreB':0})[0]==400
+    first=save({'type':'playoff','id':'g1','scoreA':0,'scoreB':3})['playoffs']['g1']
+    assert post({'type':'playoff','id':'g2','scoreA':4,'scoreB':0})[0]==400
+    result=save({'type':'playoff','id':'g2','scoreA':3,'scoreB':2});assert result['playoffs']['g2']['participants']==first['participants']
+    result=save({'type':'playoff','id':'g1','scoreA':3,'scoreB':0});assert result['playoffs']['g2']['scoreA'] is None
     assert post({'type':'playoff','id':'g2','scoreA':4,'scoreB':0})[0]==400
     result=save({'type':'playoff','id':'w1','scoreA':0,'scoreB':2});assert result['playoffs']['w3']['scoreA'] is None and result['playoffs']['g1']['scoreA'] is None
     a=dict(id='local-extra',label='Local consolation',division='losers',round=1,group='Round 1',a={'team':'ct'},b={'team':'mm'},bestOf=3)

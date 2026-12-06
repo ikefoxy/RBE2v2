@@ -40,7 +40,7 @@ Sites hosting identity is retained in `.openai/hosting.json`. Publish through th
 
 Six teams compete in double elimination. Hex Girls and Light Work withdrew from the LAN; their played league results, profiles and recordings remain available.
 
-Seeds 1 and 2 have quarterfinal byes. Quarterfinals are 4v5 and 3v6 (BO3), semifinals and the winners final are BO5. The consolation bracket is BO3 and feeds the BO7 grand championship. A second BO7 resets the bracket only if the consolation finalist wins the first championship series.
+Seeds 1 and 2 have quarterfinal byes. Quarterfinals are 4v5 and 3v6 (BO3), semifinals and the winners final are BO5. The consolation bracket is BO3 and feeds the BO5 grand championship. A second BO5 resets the bracket only if the consolation finalist wins the first championship series.
 
 In Admin → LAN Bracket, click a match to open its score and matchup editor. Seeding contains the six eligible teams. Score saves advance winners and losses automatically; upstream edits clear affected later results. Reset scores preserves match configurations; Restore default bracket restores this six-team format. The single champion card shows logo/name/seed without a repeated final score.
 
