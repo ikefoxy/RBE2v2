@@ -860,5 +860,6 @@
       "aliases": []
     }
   ],
-  "contentVersion": 11
+  "contentVersion": 12,
+  "lanFormat": "six-team-double"
 }

@@ -47,9 +47,9 @@ print('PASS: password sign-in, cookie protection, cross-origin rejection, invali
 d=get()['data']
 assert not any(x['scoreA'] is not None for x in d['playoffs'].values()), 'Use a fresh local playoff fixture.'
 original_seeds=d['lockedSeeds'][:]
-seeds=[t['id'] for t in d['teams']]
-status,_=post(dict(type='seeds',seeds=[seeds[0]]*8,revision=d['revision']));assert status==400
-seeds[0],seeds[7]=seeds[7],seeds[0]
+seeds=[t['id'] for t in d['teams'] if t['id'] not in ['hg','lw']]
+status,_=post(dict(type='seeds',seeds=[seeds[0]]*6,revision=d['revision']));assert status==400
+seeds[0],seeds[-1]=seeds[-1],seeds[0]
 status,out=post(dict(type='seeds',seeds=seeds,revision=d['revision']));assert status==200,out
 assert get()['data']['lockedSeeds']==seeds
 status,out=post(dict(type='seeds',seeds=original_seeds,revision=get()['data']['revision'])) if original_seeds else post(dict(type='reseed',revision=get()['data']['revision']))

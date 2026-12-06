@@ -185,3 +185,8 @@
 @keyframes arena-beams{from{transform:translateX(-10%) translateY(-5%)}to{transform:translateX(25%) translateY(12%)}}
 @keyframes field-drift{to{transform:translate(90px,90px)}}
 @media(prefers-reduced-motion:reduce){.ambient-background span,.ambient-background::before,.ambient-background::after{animation:none;will-change:auto}.editable-match{transition:none}}
+/* Six-team LAN: byes, lower-bracket entry and conditional championship reset. */
+.lan-format-summary{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;color:#9dafca;margin-bottom:24px}.lan-format-summary>span:first-child{color:#d0def4}.lan-byes{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}.lan-byes>button{display:flex;align-items:center;gap:12px;padding:12px 15px;border:1px solid #2b4263;border-radius:8px;background:#12213a;text-align:left}.lan-byes .team-logo{width:32px;height:32px}.lan-byes b{display:block;font-size:12px}.lan-byes small{display:block;font-size:11px;color:#8fa9ce;margin-top:5px}.reset-status{padding:9px 10px;font-size:11px;color:#a7bddd;line-height:1.6;background:#1c2c423f}.conditional-match{border-style:dashed}.championship-link{stroke-dasharray:4 5}.lan-withdrawn-tag{font-size:11px;color:#bda77e;margin:0 0 14px}
+@media(max-width:520px){.lan-format-summary{display:grid}.lan-byes{display:grid}.lan-byes>button{width:100%;font-size:12px}}
+.lan-division .bracket-team-button{font-size:14px}.lan-division .bracket-meta{font-size:12px}.lan-round>h3{font-size:12px}.lan-division>p,.lan-format-summary{font-size:14px}.lan-byes b{font-size:14px}.lan-byes small,.lan-division .tbd{font-size:12px}.lan-division .bracket-team-button>.team-logo{width:28px;height:28px}
+.lan-seed-caption{font-size:13px;margin:-6px 0 18px}

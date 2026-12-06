@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=r
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'rbe-logic-'));
 process.on('exit',()=>fs.rmSync(tmp,{recursive:true,force:true}));
 cp.execFileSync(process.execPath,['node_modules/typescript/bin/tsc','lib/tournament.ts','--outDir',tmp,'--module','commonjs','--resolveJsonModule','--esModuleInterop','--skipLibCheck','--target','es2022']);
-const {seed,normalize,roundRobinCheck,standings,forecast,bracket,validateScore,reconcile,nextMatch,youtubeId,syncRecording,recordingsForMatch,recordingsForPlayer,filterRecordings,teamRankPoints,forecastWeights,forecastBreakdown,mountainDate,tournamentWeek,seasonEntries,weekByes,resetLan,lanDefinitions,validateLanDefinitions}=require(path.join(tmp,'lib/tournament.js'));
+const {seed,normalize,roundRobinCheck,standings,forecast,bracket,validateScore,reconcile,nextMatch,youtubeId,syncRecording,recordingsForMatch,recordingsForPlayer,filterRecordings,teamRankPoints,forecastWeights,forecastBreakdown,mountainDate,tournamentWeek,seasonEntries,weekByes,lanTeams,lanSeeds,lanChampion,bracketDefs,resetLan,lanDefinitions,validateLanDefinitions}=require(path.join(tmp,'lib/tournament.js'));
 const fresh=()=>structuredClone(seed);
 assert.equal(roundRobinCheck(seed).valid,true);assert.equal(seed.matches.length,28);
 assert.ok(roundRobinCheck(seed).teams.every(t=>t.total===7&&t.opponents===7));
@@ -40,21 +40,10 @@ const upcoming=fresh();assert.equal(nextMatch(upcoming).id,'w5-mm-mp');const nex
 for(const m of seed.matches){validateScore(m.scoreA,m.scoreB,m.bestOf);assert.ok(forecast(seed,m.a,m.b)>0&&forecast(seed,m.a,m.b)<100)}
 const empty=fresh();empty.matches.forEach(m=>{m.scoreA=null;m.scoreB=null});empty.players.forEach(p=>p.rank='GC1');assert.equal(forecast(empty,'ct','mm'),50);
 for(const [a,b,bo] of [[1,1,5],[2,1,5],[-1,3,5],[3,null,5],[3,4,5],[2.5,3,5]])assert.throws(()=>validateScore(a,b,bo));
-const d=fresh();assert.deepEqual(bracket(d).filter(m=>m.division==='winners').map(m=>m.bestOf),[3,3,3,3,5,5,7]);assert.equal(bracket(d).length,10);
-assert.deepEqual(bracket(d).filter(m=>m.division==='winners').slice(0,4).map(m=>[m.a,m.b]),[[ranks[0].id,ranks[7].id],[ranks[3].id,ranks[4].id],[ranks[1].id,ranks[6].id],[ranks[2].id,ranks[5].id]]);
-function win(id,side=0){const m=bracket(d).find(m=>m.id===id);assert.ok(m.a&&m.b);const target=(m.bestOf+1)/2;d.playoffs[id]={scoreA:side?0:target,scoreB:side?target:0,bestOf:m.bestOf,participants:[m.a,m.b]};reconcile(d)}
-d.lockedSeeds=ranks.map(t=>t.id);for(const id of ['w1','w2','w3','w4','w5','w6','w7'])win(id);
-assert.equal(bracket(d).find(m=>m.id==='w7').winner,ranks[0].id);win('w1',1);assert.equal(d.playoffs.w5.scoreA,null);assert.equal(d.playoffs.w7.scoreA,null);assert.equal(d.playoffs.w6.scoreA,3);
-const locked=bracket(d).find(m=>m.id==='w1').a;d.matches.forEach(m=>{if(m.a==='ssl'||m.b==='ssl'){m.scoreA=m.a==='ssl'?0:3;m.scoreB=m.b==='ssl'?0:3}});assert.equal(bracket(d).find(m=>m.id==='w1').a,locked);d.lockedSeeds=[];d.playoffs={};assert.equal(bracket(d).find(m=>m.id==='w1').a,standings(d)[0].id);
-const custom=fresh();custom.lockedSeeds=standings(custom).map(t=>t.id);[custom.lockedSeeds[0],custom.lockedSeeds[7]]=[custom.lockedSeeds[7],custom.lockedSeeds[0]];assert.equal(bracket(custom).find(m=>m.id==='w1').a,custom.lockedSeeds[0]);
-// Upgrade v2 records without losing edited scores, valid dates, or existing recordings.
-const legacy=fresh();legacy.contentVersion=2;legacy.videos=legacy.videos.filter(v=>v.id!=='iVYHQ0uzUuU-mm-ct');legacy.videos.find(v=>v.id==='iVYHQ0uzUuU').teams=['ssl','hg','mm','ct'];legacy.matches[0].scoreB=1;legacy.matches.find(m=>m.id==='w6-mp-ssl').date='';legacy.matches.find(m=>m.id==='w7-ssl-lw').date='2026-11-06';legacy.playoffs={l1:{scoreA:2,scoreB:1,bestOf:3,participants:['ct','mm']},w5:{scoreA:2,scoreB:1,bestOf:3,participants:['ct','mm']}};normalize(legacy);assert.equal(legacy.matches[0].scoreB,1);assert.equal(legacy.matches.find(m=>m.id==='w6-mp-ssl').date,'2026-10-28');assert.equal(legacy.matches.find(m=>m.id==='w7-ssl-lw').date,'2026-11-06');assert.equal(legacy.videos.length,17);assert.ok(legacy.legacyPlayoffs.l1);assert.equal(legacy.playoffs.w5.scoreA,null);assert.ok(!legacy.playoffs.l1);normalize(legacy);assert.equal(legacy.videos.length,17);
-console.log('PASS: seven-opponent round robin, screenshot dates, defaults excluded, all player ranks, shared-stream titles, recording/player linkage, next-match updates, independent LAN brackets BO3/BO5/BO7, seed swaps, and safe data upgrades.');
-
 // Apply this rank correction once without changing scores, IDs, names, or later admin edits.
 const v3=fresh();v3.contentVersion=3;v3.players.filter(p=>p.teamId==='mp').forEach(p=>p.rank='Grand Plat');
 const before=JSON.stringify({matches:v3.matches,teams:v3.teams,playoffs:v3.playoffs,videos:v3.videos});normalize(v3);
-assert.equal(v3.contentVersion,11);assert.deepEqual(v3.players.filter(p=>p.teamId==='mp').map(p=>p.rank),['Plat 2','Plat 3']);
+assert.equal(v3.contentVersion,12);assert.deepEqual(v3.players.filter(p=>p.teamId==='mp').map(p=>p.rank),['Plat 2','Plat 3']);
 assert.equal(JSON.stringify({matches:v3.matches,teams:v3.teams,playoffs:v3.playoffs,videos:v3.videos}),before);
 v3.players.find(p=>p.id==='mp-0').rank='GC1';normalize(v3);assert.equal(v3.players.find(p=>p.id==='mp-0').rank,'GC1');
 const {rankOptions,rankConfig,isRank}=require(path.join(tmp,'lib/ranks.js'));
@@ -120,13 +109,13 @@ console.log('PASS: MM/SSL live-record math, two-decimal complementary estimates,
 
 // Upgrade saved team identity without changing any owner-managed tournament data.
 const redHex=fresh();redHex.contentVersion=6;redHex.teams.find(t=>t.id==='hg').color='#b875fa';
-const beforeColor=structuredClone(redHex);normalize(redHex);beforeColor.teams.find(t=>t.id==='hg').color='#ff5b5b';beforeColor.contentVersion=11;
+const beforeColor=structuredClone(redHex);normalize(redHex);beforeColor.teams.find(t=>t.id==='hg').color='#ff5b5b';beforeColor.contentVersion=12;beforeColor.lanMatches=structuredClone(bracketDefs);
 assert.deepEqual(redHex,beforeColor);assert.equal(seed.teams.find(t=>t.id==='hg').color,'#ff5b5b');
 normalize(redHex);assert.deepEqual(redHex,beforeColor);
 console.log('PASS: Hex Girls red identity upgrades saved data without altering results, ranks or recordings.');
 
 const blueCliip=fresh();blueCliip.contentVersion=7;blueCliip.teams.find(t=>t.id==='ct').color='#35beff';
-const beforeBlue=structuredClone(blueCliip);normalize(blueCliip);beforeBlue.teams.find(t=>t.id==='ct').color='#3f79e8';beforeBlue.contentVersion=11;
+const beforeBlue=structuredClone(blueCliip);normalize(blueCliip);beforeBlue.teams.find(t=>t.id==='ct').color='#3f79e8';beforeBlue.contentVersion=12;beforeBlue.lanMatches=structuredClone(bracketDefs);
 assert.deepEqual(blueCliip,beforeBlue);assert.equal(seed.teams.find(t=>t.id==='ct').color,'#3f79e8');
 normalize(blueCliip);assert.deepEqual(blueCliip,beforeBlue);
 console.log('PASS: Cliip That deeper blue identity updates saved data and preserves other teams and results.');
@@ -155,43 +144,32 @@ assert.equal(JSON.stringify(seed),seasonBefore);assert.equal(JSON.stringify(stan
 const seasonEdit=fresh();const ownEntry=seasonEntries(seasonEdit,'ct').find(e=>e.kind==='match');ownEntry.match.scoreA=3;ownEntry.match.scoreB=2;assert.equal(seasonEntries(seasonEdit,'ct').find(e=>e.id===ownEntry.id).match.scoreB,2);
 console.log('PASS: all 72 team/week entries, seven active opponents plus one default and one BYE per team, and unchanged competitive records.');
 
-// Independent losers bracket, editable slots, safe migration and advancement.
-const lan=fresh();lan.lanMatches=structuredClone(lanDefinitions(lan));validateLanDefinitions(lan,lan.lanMatches);
-for(const [id,a,b] of [['l1','ct','mm'],['l2','pg','lw']]){Object.assign(lan.lanMatches.find(m=>m.id===id),{a:{team:a},b:{team:b}});lan.playoffs[id]={scoreA:2,scoreB:0,bestOf:3,participants:[a,b]}}
-validateLanDefinitions(lan,lan.lanMatches);assert.deepEqual([bracket(lan).find(m=>m.id==='l3').a,bracket(lan).find(m=>m.id==='l3').b],['ct','pg']);
-const upperBefore=JSON.stringify(bracket(lan).filter(m=>m.division==='winners'));
-lan.playoffs.l3={scoreA:2,scoreB:1,bestOf:3,participants:['ct','pg']};lan.playoffs.l1={scoreA:0,scoreB:2,bestOf:3,participants:['ct','mm']};reconcile(lan);assert.equal(lan.playoffs.l3.scoreA,null);assert.equal(JSON.stringify(bracket(lan).filter(m=>m.division==='winners')),upperBefore);
-const cross=structuredClone(lan.lanMatches);cross.find(m=>m.id==='l3').a={win:'w1'};assert.throws(()=>validateLanDefinitions(lan,cross),/same bracket/);
-const cycle=structuredClone(lan.lanMatches);cycle.find(m=>m.id==='l1').a={win:'l3'};assert.throws(()=>validateLanDefinitions(lan,cycle),/earlier round/);
-const badFormat=structuredClone(lan.lanMatches);badFormat.find(m=>m.id==='l3').bestOf=5;assert.throws(()=>validateLanDefinitions(lan,badFormat));
-const extra={id:'extra',label:'Losers quarterfinal',division:'losers',round:1,group:'Quarterfinals',a:{team:'mf'},b:{team:'ssl'},bestOf:3};lan.lanMatches.push(extra);validateLanDefinitions(lan,lan.lanMatches);assert.ok(bracket(lan).some(m=>m.id==='extra'));
-const upgrade=fresh();upgrade.contentVersion=8;upgrade.playoffs.w7={scoreA:3,scoreB:1,bestOf:5,participants:['ct','mm']};const leagueBefore=JSON.stringify(upgrade.matches);normalize(upgrade);assert.ok(upgrade.legacyPlayoffs.w7);assert.ok(!upgrade.playoffs.w7);assert.equal(JSON.stringify(upgrade.matches),leagueBefore);assert.equal(bracket(upgrade).find(m=>m.id==='w7').bestOf,7);validateScore(4,3,7);assert.throws(()=>validateScore(3,2,7));
-console.log('PASS: separate losers advancement, no cross-bracket links/cycles, match additions, BO7 final validation, and lossless saved-state upgrade.');
-// All quarterfinal outcomes route losses to their own half without reseeding.
-for(let outcomes=0;outcomes<16;outcomes++){
- const routed=fresh();routed.lockedSeeds=standings(routed).map(t=>t.id);
- const won=[],lost=[];
- for(let i=0;i<4;i++){
-  const game=bracket(routed).find(m=>m.id==='w'+(i+1)),reverse=!!(outcomes&(1<<i));
-  routed.playoffs[game.id]={scoreA:reverse?0:2,scoreB:reverse?2:0,bestOf:3,participants:[game.a,game.b]};reconcile(routed);
-  const result=bracket(routed).find(m=>m.id===game.id);won.push(result.winner);lost.push(result.loser);
+
+// Six-team double elimination, byes and an actual conditional bracket reset.
+const six=fresh(),seeds=lanSeeds(six);assert.equal(lanTeams(six).length,6);assert.ok(!seeds.includes('hg')&&!seeds.includes('lw'));
+assert.deepEqual(bracket(six).filter(m=>m.group==='Quarterfinals').map(m=>[m.a,m.b]),[[seeds[3],seeds[4]],[seeds[2],seeds[5]]]);
+assert.equal(bracket(six).find(m=>m.id==='w3').a,seeds[0]);assert.equal(bracket(six).find(m=>m.id==='w4').a,seeds[1]);
+assert.deepEqual(bracket(six).filter(m=>m.division==='winners').map(m=>m.bestOf),[3,3,5,5,5]);assert.ok(bracket(six).filter(m=>m.division==='losers').every(m=>m.bestOf===3));assert.ok(bracket(six).filter(m=>m.division==='championship').every(m=>m.bestOf===7));validateLanDefinitions(six,lanDefinitions(six));
+function report(d,id,side){const m=bracket(d).find(m=>m.id===id);assert.ok(m.enabled&&m.a&&m.b,id);const target=(m.bestOf+1)/2;d.playoffs[id]={scoreA:side?0:target,scoreB:side?target:0,bestOf:m.bestOf,participants:[m.a,m.b]};reconcile(d)}
+// Enumerate every outcome of all ten guaranteed series, then both reset outcomes.
+for(let mask=0;mask<1024;mask++){
+ const d=fresh();d.lockedSeeds=lanSeeds(d);let i=0;
+ for(const def of lanDefinitions(d).filter(m=>!m.resetOf))report(d,def.id,(mask>>i++)&1);
+ const first=bracket(d).find(m=>m.id==='g1'),reset=bracket(d).find(m=>m.id==='g2');
+ assert.equal(reset.enabled,first.winner===first.b);
+ for(const side of reset.enabled?[0,1]:[0]){
+  const finished=structuredClone(d);if(reset.enabled){assert.equal(lanChampion(finished),null);report(finished,'g2',side)}
+  const winner=lanChampion(finished);assert.ok(winner);const losses=Object.fromEntries(lanTeams(finished).map(t=>[t.id,0]));
+  for(const m of bracket(finished)){if(m.loser)losses[m.loser]++;assert.ok(![m.a,m.b].includes('hg')&&![m.a,m.b].includes('lw'))}
+  for(const [id,count] of Object.entries(losses))assert.equal(count,id===winner?(reset.enabled?1:0):2);
+  assert.equal(bracket(finished).filter(m=>m.winner).length,reset.enabled?11:10);
  }
- for(const [id,teams] of [['w5',won.slice(0,2)],['w6',won.slice(2)],['l1',lost.slice(0,2)],['l2',lost.slice(2)]]){
-  const game=bracket(routed).find(m=>m.id===id);assert.deepEqual([game.a,game.b],teams);
- }
- const appearances=routed.teams.map(t=>bracket(routed).filter(m=>[m.a,m.b].includes(t.id)).length);assert.ok(appearances.every(n=>n===2));
- function finish(id){const m=bracket(routed).find(m=>m.id===id);routed.playoffs[id]={scoreA:(m.bestOf+1)/2,scoreB:0,bestOf:m.bestOf,participants:[m.a,m.b]};reconcile(routed)}
- for(const id of ['w5','w6','w7','l1','l2','l3'])finish(id);
- assert.equal(bracket(routed).find(m=>m.id==='w7').winner,won[0]);assert.equal(bracket(routed).find(m=>m.id==='l3').winner,lost[0]);
- const q=bracket(routed).find(m=>m.id==='w1');routed.playoffs.w1={scoreA:0,scoreB:0,bestOf:3,participants:[q.a,q.b]};reconcile(routed);
- assert.equal(bracket(routed).find(m=>m.id==='w1').winner,null);assert.equal(bracket(routed).find(m=>m.id==='w7').winner,null);assert.equal(bracket(routed).find(m=>m.id==='l3').winner,null);
 }
+const changing=fresh();for(const id of ['w1','w2','w3','w4','l1','l2','w5','l3','l4'])report(changing,id,0);report(changing,'g1',1);report(changing,'g2',1);assert.ok(lanChampion(changing));report(changing,'g1',0);assert.equal(bracket(changing).find(m=>m.id==='g2').enabled,false);assert.equal(changing.playoffs.g2.scoreA,null);assert.equal(lanChampion(changing),bracket(changing).find(m=>m.id==='g1').a);
+report(changing,'w1',1);assert.equal(lanChampion(changing),null);assert.equal(bracket(changing).find(m=>m.id==='w3').scoreA,null);
+for(const mutation of [defs=>defs[0].a={seed:7},defs=>defs[0].a={team:'hg'},defs=>defs[0].a={win:'g1'},defs=>defs.find(m=>m.id==='w5').bestOf=7,defs=>defs.find(m=>m.id==='g1').bestOf=5,defs=>defs.find(m=>m.id==='g2').resetOf='w1']){const defs=structuredClone(bracketDefs);mutation(defs);assert.throws(()=>validateLanDefinitions(six,defs))}
+const upgraded=fresh();upgraded.contentVersion=11;delete upgraded.lanFormat;upgraded.lanMatches=[{id:'old-final',label:'Old final',group:'Final',division:'winners',round:3,a:{team:'hg'},b:{team:'lw'},bestOf:7}];upgraded.playoffs={'old-final':{scoreA:4,scoreB:0,bestOf:7,participants:['hg','lw']}};upgraded.lockedSeeds=upgraded.teams.map(t=>t.id);const history=JSON.stringify({matches:upgraded.matches,videos:upgraded.videos,players:upgraded.players});normalize(upgraded);assert.equal(upgraded.contentVersion,12);assert.ok(upgraded.previousLan.results['old-final']);assert.equal(JSON.stringify({matches:upgraded.matches,videos:upgraded.videos,players:upgraded.players}),history);assert.equal(bracket(upgraded).length,11);report(upgraded,'w1',0);normalize(upgraded);assert.equal(upgraded.playoffs.w1.scoreA,2);
+resetLan(upgraded);assert.deepEqual(upgraded.playoffs,{});assert.deepEqual(upgraded.lockedSeeds,[]);assert.equal(lanSeeds(upgraded).length,6);assert.equal(bracket(upgraded).length,11);
 for(const bo of [3,5,7]){const target=(bo+1)/2;for(let loser=0;loser<target;loser++){validateScore(target,loser,bo);validateScore(loser,target,bo)}for(const [a,b] of [[target-1,0],[target,target],[target+1,0],[target,.5],[target,-1],[target,null],[target,'0'],[undefined,0],[NaN,0]])assert.throws(()=>validateScore(a,b,bo))}
 const allResults=fresh();allResults.matches.forEach(m=>{m.scoreA=3;m.scoreB=0});assert.ok(standings(allResults).every(t=>t.form.length===7));
-const untouched=fresh();untouched.contentVersion=9;untouched.lanMatches=structuredClone(lanDefinitions(untouched));untouched.lanMatches.find(m=>m.id==='l1').a={empty:true};untouched.lanMatches.find(m=>m.id==='l1').b={team:'ct'};normalize(untouched);assert.deepEqual(untouched.lanMatches.find(m=>m.id==='l1').a,{lose:'w1'});assert.deepEqual(untouched.lanMatches.find(m=>m.id==='l1').b,{team:'ct'});
-console.log('PASS: every quarterfinal outcome, seed/half placement, two-match guarantee, separate champions, invalid-score non-advancement, strict BO3/5/7 targets, all seven weekly results and safe routing upgrade.');
-const consolationNames=fresh();consolationNames.contentVersion=10;consolationNames.lanMatches=structuredClone(lanDefinitions(consolationNames));consolationNames.lanMatches.find(m=>m.id==='l1').label='Losers semifinal 1';consolationNames.lanMatches.find(m=>m.id==='l2').label='Saturday semifinal';const originalLeague=JSON.stringify(consolationNames.matches);normalize(consolationNames);assert.equal(consolationNames.lanMatches.find(m=>m.id==='l1').label,'Consolation semifinal 1');assert.equal(consolationNames.lanMatches.find(m=>m.id==='l2').label,'Saturday semifinal');assert.equal(JSON.stringify(consolationNames.matches),originalLeague);assert.deepEqual(consolationNames.lanMatches.find(m=>m.id==='l1').a,{lose:'w1'});
-console.log('PASS: Consolation labels migrate safely without changing custom names, scores or advancement.');
-
-const resetFixture=fresh();resetFixture.lockedSeeds=resetFixture.teams.map(t=>t.id);resetFixture.lanMatches=[{id:'custom',label:'Custom final',division:'losers',round:1,group:'Final',a:{team:'ct'},b:{team:'mm'},bestOf:3}];resetFixture.playoffs.custom={scoreA:2,scoreB:1,bestOf:3,participants:['ct','mm']};const preservedReset=JSON.stringify({matches:resetFixture.matches,videos:resetFixture.videos,players:resetFixture.players,teams:resetFixture.teams});resetLan(resetFixture);assert.deepEqual(resetFixture.lockedSeeds,[]);assert.deepEqual(resetFixture.playoffs,{});assert.equal(bracket(resetFixture).length,10);assert.deepEqual(bracket(resetFixture).filter(m=>m.division==='losers').slice(0,2).map(m=>[m.a,m.b]),[[null,null],[null,null]]);assert.ok(bracket(resetFixture).every(m=>!m.winner));assert.equal(JSON.stringify({matches:resetFixture.matches,videos:resetFixture.videos,players:resetFixture.players,teams:resetFixture.teams}),preservedReset);
-console.log('PASS: default LAN reset restores ten matches, automatic consolation sources and live seeding without changing league results, rosters or recordings.');
+console.log('PASS: all 1,536 complete six-team tournament paths, seed 1/2 byes, two-loss elimination, BO3/5/7 enforcement, conditional reset, invalidation, withdrawn-team rejection and lossless saved-data migration.');

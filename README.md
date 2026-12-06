@@ -38,10 +38,10 @@ Sites hosting identity is retained in `.openai/hosting.json`. Publish through th
 
 ## LAN Bracket
 
-The public LAN Bracket shows independent winners and consolation brackets. Winners use BO3 quarterfinals, BO5 semifinals and a BO7 final. All consolation matches are BO3. Quarterfinals 1/2 feed their losers into the top consolation semifinal; quarterfinals 3/4 feed the bottom semifinal. Each team gets at least two matches. Winners advance within each bracket to separate finals and champion boxes; there is no combined grand final. Admins can override the team sources.
+Six teams compete in double elimination. Hex Girls and Light Work withdrew from the LAN; their played league results, profiles and recordings remain available.
 
-The existing password-protected admin portal supports seed swaps, team assignments, winner sources, match names/rounds, adding/removing matches, scores and resets. Save matchup changes before scores. Changes invalidate affected later results; league standings are unchanged. LAN recordings can be added through Admin → Recordings after teams are determined. Local integration checks: `python3 scripts/test-lan-local.py` with disposable local admin credentials and the preview on port 5173.
+Seeds 1 and 2 have quarterfinal byes. Quarterfinals are 4v5 and 3v6 (BO3), semifinals and the winners final are BO5. The consolation bracket is BO3 and feeds the BO7 grand championship. A second BO7 resets the bracket only if the consolation finalist wins the first championship series.
 
-In Admin → LAN Bracket, click any match to open its score and matchup editor. Use Add match for a new match and Seeding for seed order/reset controls. Score saves remain in the dialog and refresh the bracket for viewers.
+In Admin → LAN Bracket, click a match to open its score and matchup editor. Seeding contains the six eligible teams. Score saves advance winners and losses automatically; upstream edits clear affected later results. Reset scores preserves match configurations; Restore default bracket restores this six-team format. The single champion card shows logo/name/seed without a repeated final score.
 
-Restore default bracket in Seeding resets LAN scores, custom matches and seed locks while preserving league results, rosters and recordings. Champion cards omit the repeated final score.
+Run `npm test` for domain checks and `python3 scripts/test-lan-local.py` for the disposable local API suite with the preview on port 5173 and local test credentials. Never point integration tests at production.

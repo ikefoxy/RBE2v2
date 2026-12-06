@@ -6,7 +6,7 @@ export type Video={id:string;title:string;week:number;url:string;teams:string[];
 export type Result={scoreA:number|null;scoreB:number|null;bestOf:number;participants?:string[]};
 export type Player={id:string;teamId:string;slot:number;rank:Rank|null;aliases:string[]};
 export type Withdrawal={id:string;week:number;teamId:string;date:string;status:'withdrawn'};
-export type Tournament={teams:Team[];players:Player[];withdrawals:Withdrawal[];contentVersion:number;matches:Match[];videos:Video[];playoffs:Record<string,Result>;lanMatches?:BracketDef[];legacyPlayoffs?:Record<string,Result>;lockedSeeds:string[];lanDate:string;lanVenue:string;conflicts:{match:string;league:(number|null)[];roundSchedule:number[];resolution:string}[];revision:number;updatedAt:string;audit:{at:string;action:string}[]};
+export type Tournament={teams:Team[];players:Player[];withdrawals:Withdrawal[];contentVersion:number;matches:Match[];videos:Video[];playoffs:Record<string,Result>;lanMatches?:BracketDef[];lanFormat?:string;previousLan?:{matches:BracketDef[];results:Record<string,Result>;seeds:string[]};legacyPlayoffs?:Record<string,Result>;lockedSeeds:string[];lanDate:string;lanVenue:string;conflicts:{match:string;league:(number|null)[];roundSchedule:number[];resolution:string}[];revision:number;updatedAt:string;audit:{at:string;action:string}[]};
 export const seed=initial as Tournament;
 // Upgrade old persisted records without replacing scores, playoff results, or owner edits.
 export function normalize(d:Tournament):Tournament{
@@ -61,6 +61,10 @@ export function normalize(d:Tournament):Tournament{
  if(d.contentVersion<11){
   for(const match of d.lanMatches??[]){if(/^Losers (semifinal [12]|final)$/.test(match.label))match.label=match.label.replace('Losers ','Consolation ')}
   d.contentVersion=11;
+ }
+ if(d.contentVersion<12||d.lanFormat!=='six-team-double'){
+  if(d.lanMatches||Object.keys(d.playoffs).length)d.previousLan={matches:structuredClone(d.lanMatches??[]),results:structuredClone(d.playoffs),seeds:[...d.lockedSeeds]};
+  resetLan(d);d.contentVersion=12;
  }
  return d;
 }
@@ -131,47 +135,75 @@ export function forecastBreakdown(d:Tournament,a:string,b:string){
 export function forecast(d:Tournament,a:string,b:string):number{return a===b?50:forecastBreakdown(d,a,b)?.probability??50}
 
 export type Slot={seed:number}|{win:string}|{lose:string}|{team:string}|{empty:true};
-export type BracketDef={id:string;label:string;group:string;division:'winners'|'losers';round:number;a:Slot;b:Slot;bestOf:number};
-const S=(seed:number):Slot=>({seed}),W=(win:string):Slot=>({win});
+export type LanDivision='winners'|'losers'|'championship';
+export type BracketDef={id:string;label:string;group:string;division:LanDivision;round:number;a:Slot;b:Slot;bestOf:number;resetOf?:string};
+const S=(seed:number):Slot=>({seed}),W=(win:string):Slot=>({win}),L=(lose:string):Slot=>({lose});
+export const lanWithdrawnIds=['hg','lw'];
+export function lanTeams(d:Tournament){return d.teams.filter(t=>!lanWithdrawnIds.includes(t.id))}
+export function lanSeeds(d:Tournament){const active=new Set(lanTeams(d).map(t=>t.id));const locked=d.lockedSeeds.filter(id=>active.has(id));return locked.length===active.size&&new Set(locked).size===active.size?locked:standings(d).filter(t=>active.has(t.id)).map(t=>t.id)}
+export function lanBestOf(division:LanDivision,group:string){return division==='championship'?7:division==='losers'||group==='Quarterfinals'?3:5}
 export const bracketDefs:BracketDef[]=[
- {id:'w1',label:'Quarterfinal 1',group:'Quarterfinals',division:'winners',round:1,a:S(1),b:S(8),bestOf:3},{id:'w2',label:'Quarterfinal 2',group:'Quarterfinals',division:'winners',round:1,a:S(4),b:S(5),bestOf:3},{id:'w3',label:'Quarterfinal 3',group:'Quarterfinals',division:'winners',round:1,a:S(2),b:S(7),bestOf:3},{id:'w4',label:'Quarterfinal 4',group:'Quarterfinals',division:'winners',round:1,a:S(3),b:S(6),bestOf:3},
- {id:'w5',label:'Semifinal 1',group:'Semifinals',division:'winners',round:2,a:W('w1'),b:W('w2'),bestOf:5},{id:'w6',label:'Semifinal 2',group:'Semifinals',division:'winners',round:2,a:W('w3'),b:W('w4'),bestOf:5},{id:'w7',label:'Final',group:'Final',division:'winners',round:3,a:W('w5'),b:W('w6'),bestOf:7},
- {id:'l1',label:'Consolation semifinal 1',group:'Semifinals',division:'losers',round:1,a:{lose:'w1'},b:{lose:'w2'},bestOf:3},
- {id:'l2',label:'Consolation semifinal 2',group:'Semifinals',division:'losers',round:1,a:{lose:'w3'},b:{lose:'w4'},bestOf:3},
- {id:'l3',label:'Consolation final',group:'Final',division:'losers',round:2,a:W('l1'),b:W('l2'),bestOf:3}
+ {id:'w1',label:'Quarterfinal 1',group:'Quarterfinals',division:'winners',round:1,a:S(4),b:S(5),bestOf:3},
+ {id:'w2',label:'Quarterfinal 2',group:'Quarterfinals',division:'winners',round:1,a:S(3),b:S(6),bestOf:3},
+ {id:'w3',label:'Semifinal 1',group:'Semifinals',division:'winners',round:2,a:S(1),b:W('w1'),bestOf:5},
+ {id:'w4',label:'Semifinal 2',group:'Semifinals',division:'winners',round:2,a:S(2),b:W('w2'),bestOf:5},
+ {id:'w5',label:'Winners final',group:'Final',division:'winners',round:3,a:W('w3'),b:W('w4'),bestOf:5},
+ {id:'l1',label:'Consolation round 1A',group:'Round 1',division:'losers',round:3,a:L('w1'),b:L('w4'),bestOf:3},
+ {id:'l2',label:'Consolation round 1B',group:'Round 1',division:'losers',round:3,a:L('w2'),b:L('w3'),bestOf:3},
+ {id:'l3',label:'Consolation semifinal',group:'Semifinals',division:'losers',round:4,a:W('l1'),b:W('l2'),bestOf:3},
+ {id:'l4',label:'Consolation final',group:'Final',division:'losers',round:5,a:W('l3'),b:L('w5'),bestOf:3},
+ {id:'g1',label:'Grand championship',group:'Grand championship',division:'championship',round:6,a:W('w5'),b:W('l4'),bestOf:7},
+ {id:'g2',label:'Bracket reset',group:'Bracket reset',division:'championship',round:7,a:W('w5'),b:W('l4'),bestOf:7,resetOf:'g1'}
 ];
-export function resetLan(d:Tournament){d.playoffs={};d.lockedSeeds=[];d.lanMatches=structuredClone(bracketDefs);return d}
-export function lanDefinitions(d:Tournament){return [...(d.lanMatches??bracketDefs)].sort((a,b)=>(a.division===b.division?0:a.division==='winners'?-1:1)||a.round-b.round||a.id.localeCompare(b.id))}
+export function resetLan(d:Tournament){d.playoffs={};d.lockedSeeds=[];d.lanMatches=structuredClone(bracketDefs);d.lanFormat='six-team-double';return d}
+export function lanDefinitions(d:Tournament){return [...(d.lanMatches??bracketDefs)].sort((a,b)=>a.round-b.round||a.id.localeCompare(b.id))}
 export function validateLanDefinitions(d:Tournament,defs:BracketDef[]){
  if(!Array.isArray(defs)||defs.length>64)throw Error('Use at most 64 LAN matches.');
- const ids=new Set<string>();
+ const ids=new Set<string>(),active=new Set(lanTeams(d).map(t=>t.id));
  for(const m of defs){
-  if(typeof m.id!=='string'||!m.id||ids.has(m.id))throw Error('Each match needs a unique ID.');ids.add(m.id);
-  if(!['winners','losers'].includes(m.division)||!Number.isInteger(m.round)||m.round<1||m.round>8)throw Error('Choose a bracket and round from 1 to 8.');
-  if(typeof m.label!=='string'||!m.label.trim()||m.label.length>80||!['Quarterfinals','Semifinals','Final'].includes(m.group))throw Error('Enter a match and round name.');
-  const expected=m.division==='losers'||m.group==='Quarterfinals'?3:m.group==='Final'?7:5;
-  if(m.bestOf!==expected)throw Error('Winners: quarterfinals BO3, semifinals BO5, final BO7. Consolation: BO3.');
+  if(typeof m.id!=='string'||!m.id||m.id.length>100||ids.has(m.id))throw Error('Each match needs a unique ID.');ids.add(m.id);
+  if(!['winners','losers','championship'].includes(m.division)||!Number.isInteger(m.round)||m.round<1||m.round>12)throw Error('Choose a bracket and round order from 1 to 12.');
+  const groups=m.division==='winners'?['Quarterfinals','Semifinals','Final']:m.division==='losers'?['Round 1','Semifinals','Final']:['Grand championship','Bracket reset'];
+  if(typeof m.label!=='string'||!m.label.trim()||m.label.length>80||!groups.includes(m.group))throw Error('Choose a valid match and round name.');
+  if(m.bestOf!==lanBestOf(m.division,m.group))throw Error('Winners: quarterfinals BO3, semifinals/final BO5. Consolation BO3. Championship/reset BO7.');
   for(const slot of [m.a,m.b]){
    if(!slot||typeof slot!=='object'||Object.keys(slot).length!==1)throw Error('Choose a valid team source.');
-   if('seed'in slot){if(!Number.isInteger(slot.seed)||slot.seed<1||slot.seed>8)throw Error('Choose a seed from 1 to 8.');}
-   else if('team'in slot){if(!d.teams.some(t=>t.id===slot.team))throw Error('Choose a known team.');}
-   else if('win'in slot){const source=defs.find(s=>s.id===slot.win);if(!source||source.division!==m.division||source.round>=m.round)throw Error('Advancement must come from an earlier round in the same bracket.');}
-   else if('lose'in slot){const source=defs.find(s=>s.id===slot.lose);if(!source||source.division!=='winners'||source.group!=='Quarterfinals'||m.division!=='losers'||m.round!==1)throw Error('Quarterfinal losers may enter only the first consolation round.');}
-   else if(!('empty'in slot)||slot.empty!==true)throw Error('Choose a valid team source.');
+   if('seed'in slot){if(!Number.isInteger(slot.seed)||slot.seed<1||slot.seed>active.size)throw Error('Choose a seed from 1 to '+active.size+'.');}
+   else if('team'in slot){if(!active.has(slot.team))throw Error('Choose a team participating in the LAN.');}
+   else if('win'in slot||'lose'in slot){
+    const source=defs.find(s=>s.id===('win'in slot?slot.win:slot.lose));
+    if(!source||source.round>=m.round)throw Error('Advancement must come from an earlier round.');
+    if('lose'in slot){if(source.division!=='winners'||m.division!=='losers')throw Error('Winners-bracket losses may enter only the consolation bracket.');}
+    else if(m.division==='championship'){if(source.division==='championship'||source.group!=='Final')throw Error('Championship teams must come from the winners and consolation finals.');}
+    else if(source.division!==m.division)throw Error('Use a winner from the same bracket.');
+   }else if(!('empty'in slot)||slot.empty!==true)throw Error('Choose a valid team source.');
   }
+  if(m.group==='Grand championship'){const aId='win'in m.a?m.a.win:null,bId='win'in m.b?m.b.win:null;const a=defs.find(s=>s.id===aId),b=defs.find(s=>s.id===bId);if(a?.division!=='winners'||a.group!=='Final'||b?.division!=='losers'||b.group!=='Final')throw Error('Grand championship: Team A must be the winners finalist and Team B the consolation finalist.');}
+  if(m.resetOf){const first=defs.find(s=>s.id===m.resetOf);if(m.division!=='championship'||m.group!=='Bracket reset'||first?.group!=='Grand championship'||first.round>=m.round||JSON.stringify([m.a,m.b])!==JSON.stringify([first.a,first.b]))throw Error('The reset must follow the grand championship with the same team sources.');}
+  if(m.group==='Bracket reset'&&!m.resetOf)throw Error('Link the reset to its grand championship.');
   if(JSON.stringify(m.a)===JSON.stringify(m.b)&&!('empty'in m.a))throw Error('Choose two different team sources.');
  }
- for(const division of ['winners','losers']){if(defs.filter(m=>m.division===division&&m.group==='Final').length>1)throw Error('Each bracket can have only one final.');}
+ for(const division of ['winners','losers','championship'])for(const group of ['Final','Grand championship','Bracket reset'])if(defs.filter(m=>m.division===division&&m.group===group).length>1)throw Error('Each bracket can have only one '+group.toLowerCase()+'.');
  const preview=bracket({...d,lanMatches:defs});if(preview.some(m=>m.a&&m.a===m.b))throw Error('A team cannot play itself.');
 }
 export function bracket(d:Tournament){
- const seeds=d.lockedSeeds.length?d.lockedSeeds:standings(d).map(t=>t.id);const resolved:Record<string,{a:string|null;b:string|null;winner:string|null;loser:string|null} >={};
- return lanDefinitions(d).map(def=>{const slot=(s:Slot):string|null=>'seed'in s?seeds[s.seed-1]??null:'team'in s?s.team:'win'in s?resolved[s.win]?.winner??null:'lose'in s?resolved[s.lose]?.loser??null:null;
- const a=slot(def.a),b=slot(def.b);
- const r=d.playoffs[def.id];let legal=false;try{if(r){validateScore(r.scoreA,r.scoreB,def.bestOf);legal=true}}catch{}const valid=!!(a&&b&&a!==b&&legal&&r?.bestOf===def.bestOf&&r?.participants?.[0]===a&&r?.participants?.[1]===b);const scoreA=valid?r.scoreA:null,scoreB=valid?r.scoreB:null;const done=scoreA!==null&&scoreB!==null;
- const winner=done?(scoreA!>scoreB!?a:b):null,loser=done?(scoreA!>scoreB!?b:a):null;resolved[def.id]={a,b,winner,loser};return {...def,a,b,scoreA,scoreB,bestOf:def.bestOf,winner,loser};});
+ const seeds=lanSeeds(d),active=new Set(lanTeams(d).map(t=>t.id));
+ const resolved:Record<string,{a:string|null;b:string|null;winner:string|null;loser:string|null}>={};
+ return lanDefinitions(d).map(def=>{
+  const slot=(s:Slot):string|null=>'seed'in s?seeds[s.seed-1]??null:'team'in s?active.has(s.team)?s.team:null:'win'in s?resolved[s.win]?.winner??null:'lose'in s?resolved[s.lose]?.loser??null:null;
+  const first=def.resetOf?resolved[def.resetOf]:null;
+  const resetStatus=def.resetOf?first?.winner?(first.winner===first.b?'required':'not-needed'):'pending':null;
+  const enabled=!def.resetOf||resetStatus==='required';
+  const a=enabled?slot(def.a):null,b=enabled?slot(def.b):null;
+  const r=d.playoffs[def.id];let legal=false;try{if(r){validateScore(r.scoreA,r.scoreB,def.bestOf);legal=true}}catch{}
+  const valid=!!(enabled&&a&&b&&a!==b&&legal&&r?.bestOf===def.bestOf&&r?.participants?.[0]===a&&r?.participants?.[1]===b);
+  const scoreA=valid?r.scoreA:null,scoreB=valid?r.scoreB:null,done=scoreA!==null&&scoreB!==null;
+  const winner=done?(scoreA!>scoreB!?a:b):null,loser=done?(scoreA!>scoreB!?b:a):null;
+  resolved[def.id]={a,b,winner,loser};return {...def,a,b,scoreA,scoreB,winner,loser,enabled,resetStatus};
+ });
 }
-export function reconcile(d:Tournament){for(const m of bracket(d)){const r=d.playoffs[m.id];if(r&&(r.bestOf!==m.bestOf||r.participants?.[0]!==m.a||r.participants?.[1]!==m.b)){d.playoffs[m.id]={scoreA:null,scoreB:null,bestOf:m.bestOf}}}return d}
+export function lanChampion(d:Tournament){const games=bracket(d),first=games.find(m=>m.group==='Grand championship'),reset=games.find(m=>m.resetOf===first?.id);if(!first?.winner)return null;return first.winner===first.a?first.winner:reset?.winner??null}
+export function reconcile(d:Tournament){for(const m of bracket(d)){const r=d.playoffs[m.id];if(r&&(!m.enabled||r.bestOf!==m.bestOf||r.participants?.[0]!==m.a||r.participants?.[1]!==m.b)){d.playoffs[m.id]={scoreA:null,scoreB:null,bestOf:m.bestOf}}}return d}
 export function validateScore(a:number|null,b:number|null,bestOf:number){if(![3,5,7].includes(bestOf))throw Error('Choose best of 3, 5, or 7.');if(a===null&&b===null)return;if(a===null||b===null)throw Error('Enter both scores, or clear both.');const target=(bestOf+1)/2;if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>target||b>target||a===b||Math.max(a,b)!==target)throw Error(`A completed best-of-${bestOf} series needs one winner at ${target} games.`)}
 
 export function filterRecordings(d:Tournament,{query='',week='all',team='all'}:{query?:string;week?:string;team?:string}={}){

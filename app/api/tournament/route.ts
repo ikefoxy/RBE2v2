@@ -1,7 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {isRank} from '../../../lib/ranks';
 import {isAdmin} from '../../../lib/admin-auth';
-import {bracket,resetLan,lanDefinitions,validateLanDefinitions,standings,validateScore,reconcile,syncRecording,youtubeId,type Tournament,type Video} from '../../../lib/tournament';
+import {bracket,lanTeams,lanSeeds,resetLan,lanDefinitions,validateLanDefinitions,standings,validateScore,reconcile,syncRecording,youtubeId,type Tournament,type Video} from '../../../lib/tournament';
 import {readTournament as read} from '../../../lib/tournament-store';
 export const dynamic='force-dynamic';
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
@@ -17,8 +17,8 @@ export async function POST(req:Request){
  if(typeof p.date!=='string'||(p.date!==''&&!/^\d{4}-\d{2}-\d{2}$/.test(p.date)))throw Error('Enter a valid date.');
  Object.assign(m,{scoreA:p.scoreA,scoreB:p.scoreB,date:p.date});action=`Updated Week ${m.week}: ${m.a} vs ${m.b}`;
  }else if(p.type==='playoff'){
- const m=bracket(d).find(m=>m.id===p.id);if(!m||!m.a||!m.b)throw Error('Both bracket teams must be determined first.');validateScore(p.scoreA,p.scoreB,m.bestOf);
- if(!d.lockedSeeds.length&&p.scoreA!==null)d.lockedSeeds=standings(d).map(t=>t.id);
+ const m=bracket(d).find(m=>m.id===p.id);if(!m)throw Error('Unknown LAN match.');if(!m.enabled)throw Error('The bracket reset is only available after the consolation finalist wins the grand championship.');if(!m.a||!m.b)throw Error('Both bracket teams must be determined first.');validateScore(p.scoreA,p.scoreB,m.bestOf);
+ if(!d.lockedSeeds.length&&p.scoreA!==null)d.lockedSeeds=lanSeeds(d);
  d.playoffs[p.id]={scoreA:p.scoreA,scoreB:p.scoreB,bestOf:m.bestOf,participants:[m.a,m.b]};reconcile(d);validateLanDefinitions(d,lanDefinitions(d));action=`Updated ${m.label}`;
  }else if(p.type==='lan-match'){
  const defs=lanDefinitions(d);const old=defs.find(m=>m.id===p.match?.id);
@@ -26,9 +26,9 @@ export async function POST(req:Request){
  const next=old?defs.map(m=>m.id===p.match.id?p.match:m):[...defs,p.match];validateLanDefinitions(d,next);d.lanMatches=next;reconcile(d);action=`Updated LAN match: ${p.match.label}`;
  }else if(p.type==='lan-delete'){
  const defs=lanDefinitions(d);if(!defs.some(m=>m.id===p.id))throw Error('Unknown LAN match.');
- d.lanMatches=defs.filter(m=>m.id!==p.id).map(m=>({...m,a:('win'in m.a&&m.a.win===p.id)||('lose'in m.a&&m.a.lose===p.id)?{empty:true as const}:m.a,b:('win'in m.b&&m.b.win===p.id)||('lose'in m.b&&m.b.lose===p.id)?{empty:true as const}:m.b}));delete d.playoffs[p.id];reconcile(d);action='Removed LAN match';
+ d.lanMatches=defs.filter(m=>m.id!==p.id).map(m=>({...m,a:('win'in m.a&&m.a.win===p.id)||('lose'in m.a&&m.a.lose===p.id)?{empty:true as const}:m.a,b:('win'in m.b&&m.b.win===p.id)||('lose'in m.b&&m.b.lose===p.id)?{empty:true as const}:m.b}));delete d.playoffs[p.id];d.lanMatches=d.lanMatches.filter(m=>m.resetOf!==p.id);reconcile(d);validateLanDefinitions(d,d.lanMatches);action='Removed LAN match';
  }else if(p.type==='seeds'){
- if(!Array.isArray(p.seeds)||p.seeds.length!==8||new Set(p.seeds).size!==8||p.seeds.some((id:string)=>!d.teams.some(t=>t.id===id)))throw Error('Each of the eight teams must appear once.');
+ if(!Array.isArray(p.seeds)||p.seeds.length!==lanTeams(d).length||new Set(p.seeds).size!==lanTeams(d).length||p.seeds.some((id:string)=>!lanTeams(d).some(t=>t.id===id)))throw Error('Each of the six LAN teams must appear once.');
  d.lockedSeeds=p.seeds;validateLanDefinitions(d,lanDefinitions(d));reconcile(d);action='Updated LAN seed order';
  }else if(p.type==='lan-reset'){
  resetLan(d);action='Restored default LAN bracket and cleared LAN scores';
